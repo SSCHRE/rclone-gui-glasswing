@@ -50,6 +50,17 @@ contextBridge.exposeInMainWorld("rcloneGui", {
     ipcRenderer.on("remote-search-results", listener);
     return () => ipcRenderer.removeListener("remote-search-results", listener);
   },
+  getRemoteSize: (remotePath) => ipcRenderer.invoke("get-remote-size", remotePath),
+  cancelRemoteSize: (remotePath) => ipcRenderer.invoke("cancel-remote-size", remotePath),
+  scanRemoteSpace: (request) => ipcRenderer.invoke("scan-remote-space", request),
+  getSpaceLevel: (request) => ipcRenderer.invoke("get-space-level", request),
+  cancelSpaceScan: () => ipcRenderer.invoke("cancel-space-scan"),
+  releaseSpaceScan: (scanId) => ipcRenderer.invoke("release-space-scan", scanId),
+  onSpaceScanProgress: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("space-scan-progress", listener);
+    return () => ipcRenderer.removeListener("space-scan-progress", listener);
+  },
   getConfigProviders: () => ipcRenderer.invoke("get-config-providers"),
   getRemoteRedacted: (name) => ipcRenderer.invoke("get-remote-redacted", name),
   deleteRemote: (name) => ipcRenderer.invoke("delete-remote", name),

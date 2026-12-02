@@ -1524,6 +1524,15 @@ window.StorageView?.setOptions({
     setAppMode("browse");
     window.RemoteBrowser?.browseRemote(name);
   },
+  onAnalyze: (name) => window.SpaceAnalyzer?.open(`${name}:`),
+});
+
+window.SpaceAnalyzer?.init({
+  onOpenInBrowse: (remote, subPath) => {
+    setAppMode("browse");
+    window.RemoteBrowser?.openFolder(remote, subPath);
+  },
+  onSizes: (sizes) => window.RemoteBrowser?.addFolderSizes(sizes),
 });
 
 window.MigrationWizard?.init({ onNotify: showSnackbar });

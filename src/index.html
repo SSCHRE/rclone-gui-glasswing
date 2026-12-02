@@ -1038,6 +1038,35 @@
         <div id="migration-foot" class="migration-foot"></div>
       </div>
     </div>
+    <div id="space-dialog" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" data-space-close></div>
+      <div class="popup-card popup-card-space" role="dialog" aria-modal="true" aria-labelledby="space-title">
+        <div class="space-head">
+          <div class="space-head-text">
+            <p id="space-title" class="popup-title">What's using space</p>
+            <nav id="space-crumbs" class="space-crumbs" aria-label="Folder path"></nav>
+          </div>
+          <button id="space-x" type="button" class="secondary run-detail-icon-btn space-x" aria-label="Close" title="Close (Esc)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+          </button>
+        </div>
+        <div id="space-status" class="space-status"></div>
+        <div class="space-columns" aria-hidden="true">
+          <span class="space-col-name">Name</span>
+          <span class="space-col-bar">Size compared</span>
+          <span class="space-col-size">Size</span>
+          <span class="space-col-pct">%</span>
+          <span class="space-col-count">Files</span>
+        </div>
+        <div id="space-list" class="space-list"></div>
+        <div class="popup-actions space-actions">
+          <button id="space-cancel" type="button" class="secondary hidden">Stop scan</button>
+          <button id="space-open" type="button" class="secondary">Open in Browse</button>
+          <button id="space-close" type="button" class="primary">Close</button>
+        </div>
+      </div>
+    </div>
+
     <div id="run-detail-dialog" class="popup-root hidden" aria-hidden="true">
       <div class="popup-backdrop" data-run-detail-close></div>
       <div class="popup-card popup-card-run-detail" role="dialog" aria-modal="true" aria-labelledby="run-detail-title">
@@ -1464,6 +1493,25 @@
           <span class="context-menu-label">Rename</span>
           <kbd class="context-menu-hint">F2</kbd>
         </button>
+        <button id="context-calc-size" type="button" class="context-menu-item hidden" data-action="calc-size" role="menuitem">
+          <span class="context-menu-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="2" width="16" height="20" rx="2" />
+              <path d="M8 6h8" />
+              <path d="M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01" />
+            </svg>
+          </span>
+          <span class="context-menu-label">Calculate size</span>
+        </button>
+        <button id="context-space" type="button" class="context-menu-item hidden" data-action="space" role="menuitem">
+          <span class="context-menu-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
+              <path d="M22 12A10 10 0 0 0 12 2v10z" />
+            </svg>
+          </span>
+          <span class="context-menu-label">Show what's using space</span>
+        </button>
         <button id="context-delete" type="button" class="context-menu-item context-menu-item-danger" data-action="delete" role="menuitem">
           <span class="context-menu-icon" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -1557,6 +1605,7 @@
     <script src="transfer-panel.js"></script>
     <script src="storage-usage.js"></script>
     <script src="remote-browser.js"></script>
+    <script src="space-analyzer.js"></script>
     <script src="bandwidth-settings.js"></script>
     <script src="job-schedule.js"></script>
     <script src="run-history.js"></script>

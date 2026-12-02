@@ -14,6 +14,7 @@ const { createRunHistory, createRunTracker } = require("./run-history");
 const scheduler = require("./scheduler");
 const migrations = require("./migrations");
 const remoteSearch = require("./remote-search");
+const spaceScan = require("./space-scan");
 const { createAppUpdater } = require("./app-updater");
 const { createExplorerMenu, uploadPathsFromArgv } = require("./explorer-menu");
 const openCache = require("./open-cache");
@@ -1354,6 +1355,9 @@ function selfUpdateBlocker(target = "rclone") {
   if (activeRemoteSearch) {
     return `A search is still running. Wait for it to finish before updating ${target}.`;
   }
+  if (sizeJobs.size > 0 || activeSpaceScan?.running) {
+    return `A folder size scan is still running. Wait for it to finish before updating ${target}.`;
+  }
   if (mounts.hasMounts()) {
     return `Unmount your drives before updating ${target}.`;
   }
@@ -1528,6 +1532,94 @@ ipcMain.handle("search-remote", async (_event, { remotePath, query, token }) => 
 });
 
 ipcMain.handle("cancel-remote-search", async () => stopRemoteSearch());
+
+const sizeJobs = new Map();
+
+function stopSizeJobs(target = "") {
+  for (const [key, child] of sizeJobs) {
+    if (!target || key === target) {
+      child.kill();
+    }
+  }
+}
+
+ipcMain.handle("get-remote-size", async (_event, remotePath) => {
+  const target = await normalizeRemoteBrowsePath(remotePath);
+  stopSizeJobs(target);
+  let child = null;
+  try {
+    const result = await runRclone(rcloneArgs("size", [target], ["--json"]), {
+      onSpawn: (spawned) => {
+        child = spawned;
+        sizeJobs.set(target, spawned);
+      },
+    });
+    if (child?.killed) {
+      return { ok: false, cancelled: true };
+    }
+    if (result.code !== 0) {
+      throw new Error(result.stderr.trim().split(/\r?\n/).pop() || `Couldn't measure "${target}".`);
+    }
+    const parsed = JSON.parse(result.stdout);
+    return { ok: true, bytes: Number(parsed.bytes) || 0, count: Number(parsed.count) || 0 };
+  } finally {
+    if (sizeJobs.get(target) === child) {
+      sizeJobs.delete(target);
+    }
+  }
+});
+
+ipcMain.handle("cancel-remote-size", async (_event, remotePath) => {
+  stopSizeJobs(remotePath ? await normalizeRemoteBrowsePath(remotePath) : "");
+});
+
+let activeSpaceScan = null;
+
+function stopSpaceScan() {
+  activeSpaceScan?.child?.kill();
+}
+
+ipcMain.handle("scan-remote-space", async (_event, { remotePath, scanId }) => {
+  stopSpaceScan();
+  const target = await normalizeRemoteBrowsePath(remotePath);
+  const scan = { scanId, target, tree: spaceScan.createTree(), child: null, running: true };
+  activeSpaceScan = scan;
+  try {
+    const summary = await spaceScan.scanTree(target, scan.tree, {
+      onSpawn: (spawned) => {
+        scan.child = spawned;
+      },
+      onProgress: (totals) => send("space-scan-progress", { scanId, ...totals }),
+    });
+    return {
+      ok: true,
+      target,
+      ...summary,
+      ...scan.tree.totals(),
+      folders: summary.cancelled || summary.warning ? [] : scan.tree.folderSizes(),
+    };
+  } catch (error) {
+    return { ok: false, message: error.message };
+  } finally {
+    scan.running = false;
+  }
+});
+
+ipcMain.handle("get-space-level", async (_event, { scanId, subPath }) => {
+  if (!activeSpaceScan || activeSpaceScan.scanId !== scanId) {
+    return null;
+  }
+  return activeSpaceScan.tree.level(subPath);
+});
+
+ipcMain.handle("cancel-space-scan", async () => stopSpaceScan());
+
+ipcMain.handle("release-space-scan", async (_event, scanId) => {
+  if (activeSpaceScan?.scanId === scanId) {
+    stopSpaceScan();
+    activeSpaceScan = null;
+  }
+});
 
 ipcMain.handle("get-config-providers", async () => listProviders());
 
@@ -4961,6 +5053,8 @@ app.on("before-quit", (event) => {
   appQuitting = true;
   stopActiveJob();
   stopRemoteSearch();
+  stopSizeJobs();
+  stopSpaceScan();
   stopPreviewServe();
   stopPreviewFetch();
   stopActiveUpload();

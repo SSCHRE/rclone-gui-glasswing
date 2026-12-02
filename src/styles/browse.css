@@ -2398,3 +2398,11 @@ body:has(#browse-view:not(.hidden)) .app > #transfer-stack {
   font-size: var(--fs-sm);
   line-height: 1.5;
 }
+.browse-row.is-dir td.browse-col-size.is-measured {
+  color: var(--muted);
+}
+
+.browse-size-spinner {
+  vertical-align: middle;
+  cursor: pointer;
+}
