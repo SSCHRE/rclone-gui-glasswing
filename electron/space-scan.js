@@ -1,4 +1,5 @@
 const { spawn } = require("child_process");
+const { findRcloneBinary } = require("./rclone-binary");
 
 const PROGRESS_INTERVAL_MS = 500;
 const FILES_KEPT_PER_FOLDER = 50;
@@ -126,7 +127,14 @@ function parseListingLine(line) {
 function scanTree(target, tree, { onProgress, onSpawn } = {}) {
   return new Promise((resolve, reject) => {
     const args = ["lsjson", "-R", "--files-only", "--fast-list", "--no-mimetype", "--no-modtime", "--", target];
-    const child = spawn("rclone", args, { windowsHide: true, shell: false });
+    let binary;
+    try {
+      binary = findRcloneBinary();
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    const child = spawn(binary, args, { windowsHide: true, shell: false });
     onSpawn?.(child);
 
     let pending = "";
