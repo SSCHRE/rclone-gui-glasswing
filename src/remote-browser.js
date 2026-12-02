@@ -66,6 +66,8 @@ const contextUi = {
   renameBtn: document.getElementById("context-rename"),
   moveToBtn: document.getElementById("context-move-to"),
   copyToBtn: document.getElementById("context-copy-to"),
+  calcSizeBtn: document.getElementById("context-calc-size"),
+  spaceBtn: document.getElementById("context-space"),
 };
 
 const pickerUi = {
@@ -121,6 +123,224 @@ let previewOwner = null;
 let searchTokenCounter = 0;
 const panes = [];
 const pendingRenames = new Map();
+const folderSizes = new Map();
+const sizeJobs = new Map();
+const sizeQueue = [];
+const SIZE_CONCURRENCY = 2;
+const FOLDER_SIZES_KEY = "glasswing.folderSizes.v1";
+const FOLDER_SIZES_MAX = 5000;
+const FOLDER_SIZE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const FOLDER_SIZES_SAVE_DELAY_MS = 800;
+const SIZE_TIP_KEY = "glasswing.folderSizeTipHidden";
+const SIZE_TIP_DURATION_MS = 10000;
+let sizeRunning = 0;
+let folderSizesSaveTimer = 0;
+
+function loadFolderSizes() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FOLDER_SIZES_KEY) || "[]");
+    const oldest = Date.now() - FOLDER_SIZE_MAX_AGE_MS;
+    for (const [path, size] of Array.isArray(saved) ? saved : []) {
+      if (typeof path === "string" && Number.isFinite(size?.bytes) && Number.isFinite(size?.count) && size.at > oldest) {
+        folderSizes.set(path, { bytes: size.bytes, count: size.count, at: size.at });
+      }
+    }
+  } catch {}
+}
+
+function saveFolderSizes() {
+  clearTimeout(folderSizesSaveTimer);
+  folderSizesSaveTimer = setTimeout(() => {
+    const newest = [...folderSizes].sort((left, right) => (right[1].at || 0) - (left[1].at || 0)).slice(0, FOLDER_SIZES_MAX);
+    try {
+      localStorage.setItem(FOLDER_SIZES_KEY, JSON.stringify(newest));
+    } catch {}
+  }, FOLDER_SIZES_SAVE_DELAY_MS);
+}
+
+function setFolderSize(path, size) {
+  folderSizes.set(path, { bytes: size.bytes, count: size.count, at: size.at || Date.now() });
+}
+
+function sizeAgeLabel(at) {
+  const minutes = Math.floor((Date.now() - (at || Date.now())) / 60000);
+  if (minutes < 1) {
+    return "just now";
+  }
+  if (minutes < 60) {
+    return `${minutes} min ago`;
+  }
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  }
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+loadFolderSizes();
+
+function pluralFiles(count) {
+  return `${count.toLocaleString()} file${count === 1 ? "" : "s"}`;
+}
+
+function repaintFolderSizes() {
+  for (const pane of panes) {
+    pane.repaintSizes();
+  }
+}
+
+function sizeKeyAffected(key, path, subtree) {
+  if (key === path) {
+    return true;
+  }
+  const ancestor = key.endsWith(":") ? path.startsWith(key) : path.startsWith(`${key}/`);
+  if (ancestor) {
+    return true;
+  }
+  const prefix = path.endsWith(":") ? path : `${path}/`;
+  return subtree && key.startsWith(prefix);
+}
+
+function dropFolderSizes(path, { subtree = false } = {}) {
+  if (!path) {
+    return;
+  }
+  let changed = false;
+  for (const key of [...folderSizes.keys()]) {
+    if (sizeKeyAffected(key, path, subtree)) {
+      folderSizes.delete(key);
+      changed = true;
+    }
+  }
+  for (const [key, job] of sizeJobs) {
+    if (sizeKeyAffected(key, path, subtree)) {
+      job.stale = true;
+    }
+  }
+  if (changed) {
+    saveFolderSizes();
+    repaintFolderSizes();
+  }
+}
+
+function addFolderSizes(items) {
+  for (const item of items) {
+    if (item.path && !sizeJobs.get(item.path)?.running) {
+      setFolderSize(item.path, item);
+    }
+  }
+  saveFolderSizes();
+  repaintFolderSizes();
+}
+
+function announceFolderSize(path, size) {
+  const label = path.endsWith(":") ? path : path.split("/").pop();
+  notify({
+    title: "Folder size",
+    message: `${label} is ${formatBytes(size.bytes)} in ${pluralFiles(size.count)}`,
+    type: "success",
+  });
+}
+
+async function runSizeJob(path, job) {
+  job.running = true;
+  sizeRunning += 1;
+  let outcome = null;
+  let failure = null;
+  try {
+    outcome = await window.rcloneGui.getRemoteSize(path);
+  } catch (error) {
+    failure = error;
+  }
+  sizeRunning -= 1;
+  sizeJobs.delete(path);
+  if (outcome?.ok && !job.stale) {
+    const size = { bytes: outcome.bytes, count: outcome.count };
+    setFolderSize(path, size);
+    saveFolderSizes();
+    if (job.announce) {
+      announceFolderSize(path, size);
+    }
+  } else if (failure) {
+    const message = String(failure.message || "Could not measure the folder.").replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+    notify({ title: "Couldn't calculate size", message, type: "error" });
+  }
+  repaintFolderSizes();
+  pumpSizeQueue();
+}
+
+function pumpSizeQueue() {
+  while (sizeRunning < SIZE_CONCURRENCY && sizeQueue.length) {
+    const path = sizeQueue.shift();
+    const job = sizeJobs.get(path);
+    if (job) {
+      void runSizeJob(path, job);
+    }
+  }
+}
+
+function queueFolderSizes(paths, { announce = false } = {}) {
+  if (!window.rcloneGui?.getRemoteSize) {
+    return;
+  }
+  for (const path of paths) {
+    const existing = sizeJobs.get(path);
+    if (existing) {
+      existing.announce = existing.announce || announce;
+      continue;
+    }
+    sizeJobs.set(path, { running: false, stale: false, announce });
+    sizeQueue.push(path);
+  }
+  repaintFolderSizes();
+  pumpSizeQueue();
+}
+
+function cancelFolderSize(path) {
+  const job = sizeJobs.get(path);
+  if (!job) {
+    return;
+  }
+  if (job.running) {
+    job.stale = true;
+    void window.rcloneGui.cancelRemoteSize?.(path);
+    return;
+  }
+  sizeJobs.delete(path);
+  sizeQueue.splice(sizeQueue.indexOf(path), 1);
+  repaintFolderSizes();
+}
+
+function fillSizeCell(cell, isDir, size, path) {
+  cell.replaceChildren();
+  cell.removeAttribute("title");
+  cell.classList.remove("is-measured");
+  if (!isDir) {
+    cell.textContent = formatBytes(size);
+    return;
+  }
+  if (sizeJobs.has(path)) {
+    const spinner = document.createElement("span");
+    spinner.className = "browse-loading-spinner is-small browse-size-spinner";
+    spinner.setAttribute("aria-hidden", "true");
+    spinner.addEventListener("click", (event) => {
+      event.stopPropagation();
+      cancelFolderSize(path);
+    });
+    cell.title = "Calculating size, click the spinner to stop";
+    cell.append(spinner);
+    return;
+  }
+  const known = folderSizes.get(path);
+  if (known) {
+    cell.textContent = formatBytes(known.bytes);
+    cell.title = `${pluralFiles(known.count)}, calculated ${sizeAgeLabel(known.at)}`;
+    cell.classList.add("is-measured");
+    return;
+  }
+  cell.textContent = "—";
+}
 
 function applyPendingRenames(list, folder) {
   const pending = pendingRenames.get(folder);
@@ -316,17 +536,18 @@ function formatBytes(size) {
   if (size == null || size < 0 || Number.isNaN(size)) {
     return "—";
   }
-  if (size < 1024) {
+  if (size < 1000) {
     return `${size} B`;
   }
   const units = ["KB", "MB", "GB", "TB", "PB"];
   let value = size / 1024;
   let unitIndex = 0;
-  while (value >= 1024 && unitIndex < units.length - 1) {
+  while (value >= 1000 && unitIndex < units.length - 1) {
     value /= 1024;
     unitIndex += 1;
   }
-  return `${value.toFixed(value >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
+  const decimals = value < 0.995 ? 2 : value >= 10 || unitIndex === 0 ? 0 : 1;
+  return `${value.toFixed(decimals)} ${units[unitIndex]}`;
 }
 
 function formatModTime(value) {
@@ -1214,6 +1435,9 @@ function transferRunBatch(method) {
 }
 
 function onTransferFinished(batch) {
+  for (const source of batch.sources) {
+    dropFolderSizes(source, { subtree: true });
+  }
   const paths = [batch.destination, parentRemotePath(batch.destination), ...batch.sources.map(parentRemotePath)];
   refreshAfterChange([...new Set(paths)]);
   refreshAllMeters();
@@ -1245,6 +1469,7 @@ function refreshAllMeters() {
 
 function refreshAfterChange(paths) {
   for (const path of paths) {
+    dropFolderSizes(path);
     const handled = panes.map((pane) => pane.softRefresh(path)).some(Boolean);
     if (!handled) {
       dropCachedListings(path);
@@ -2076,6 +2301,13 @@ function isActive() {
   return activePane === pane;
 }
 
+function sortableSize(entry) {
+  if (entry.isDir) {
+    return folderSizes.get(entryPath(entry))?.bytes ?? 0;
+  }
+  return typeof entry.size === "number" ? entry.size : 0;
+}
+
 function getSortedEntries() {
   const sorted = [...(searchState ? entries : applyPendingRenames(entries, currentPath()))];
   
@@ -2093,8 +2325,8 @@ function getSortedEntries() {
     }
     
     if (sortBy === "size") {
-      const sizeA = typeof a.size === "number" ? a.size : 0;
-      const sizeB = typeof b.size === "number" ? b.size : 0;
+      const sizeA = sortableSize(a);
+      const sizeB = sortableSize(b);
       if (sizeA !== sizeB) return reverse * (sizeA - sizeB);
       return reverse * a.name.toLowerCase().localeCompare(b.name.toLowerCase());
     }
@@ -2360,6 +2592,76 @@ function updateAcrossButtons() {
   remoteBrowser.moveAcrossBtn.querySelector(".browse-action-label").textContent = first ? "Move →" : "← Move";
 }
 
+function repaintSizes() {
+  if (sortBy === "size" && !renameState && !loading) {
+    renderEntries({ animate: false });
+    return;
+  }
+  for (const row of remoteBrowser.entriesBody.querySelectorAll("tr[data-isdir='1']")) {
+    const cell = row.querySelector(".browse-col-size");
+    if (cell) {
+      fillSizeCell(cell, true, null, row.dataset.path);
+    }
+  }
+  if (isActive()) {
+    renderSelectionSummary();
+  }
+}
+
+function canMeasureHere() {
+  return Boolean(currentRemote) && !loading && !searchState && Boolean(window.rcloneGui?.getRemoteSize);
+}
+
+function selectedFolderPaths() {
+  return selectedItems().filter((item) => item.isDir).map((item) => item.path);
+}
+
+function calculateFolderSizes() {
+  const measuringHere = !selection.size;
+  const paths = measuringHere ? [currentPath()] : selectedFolderPaths();
+  if (!paths.length || (measuringHere && !canMeasureHere())) {
+    return;
+  }
+  queueFolderSizes(paths, { announce: measuringHere });
+  showSizeTip(paths.length);
+}
+
+function sizeTipHidden() {
+  try {
+    return localStorage.getItem(SIZE_TIP_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function showSizeTip(count) {
+  if (sizeTipHidden()) {
+    return;
+  }
+  notify({
+    title: count === 1 ? "Calculating folder size" : `Calculating ${count} folder sizes`,
+    message: "This can take a while for big folders, but it runs in the background so you can keep browsing.",
+    type: "running",
+    duration: SIZE_TIP_DURATION_MS,
+    action: {
+      label: "Don't show again",
+      onClick: () => {
+        try {
+          localStorage.setItem(SIZE_TIP_KEY, "1");
+        } catch {}
+      },
+    },
+  });
+}
+
+function analyzeSpace() {
+  const folders = selectedFolderPaths();
+  const target = selection.size === 1 && folders.length === 1 ? folders[0] : selection.size ? "" : currentPath();
+  if (target) {
+    window.SpaceAnalyzer?.open(target);
+  }
+}
+
 function updateActionState() {
   remoteBrowser.upBtn.disabled = !currentRemote || !currentSubPath || loading;
   remoteBrowser.refreshBtn.disabled = !currentRemote || loading;
@@ -2404,14 +2706,18 @@ function updateActionState() {
 
 function selectionBreakdown(items) {
   const files = items.filter((item) => !item.isDir);
-  const folders = items.length - files.length;
-  const bytes = files.reduce((sum, item) => sum + (item.size || 0), 0);
+  const folders = items.filter((item) => item.isDir);
+  const measured = folders.map((item) => folderSizes.get(item.path)).filter(Boolean);
+  const bytes = files.reduce((sum, item) => sum + (item.size || 0), 0) + measured.reduce((sum, size) => sum + size.bytes, 0);
   const parts = [];
   if (files.length) {
-    parts.push(`${files.length} file${files.length === 1 ? "" : "s"}`, formatBytes(bytes));
+    parts.push(`${files.length} file${files.length === 1 ? "" : "s"}`);
   }
-  if (folders) {
-    parts.push(`${folders} folder${folders === 1 ? "" : "s"}`);
+  if (folders.length) {
+    parts.push(`${folders.length} folder${folders.length === 1 ? "" : "s"}`);
+  }
+  if (files.length || measured.length) {
+    parts.push(`${formatBytes(bytes)}${measured.length < folders.length ? "+" : ""}`);
   }
   return parts.join(" · ");
 }
@@ -2462,7 +2768,8 @@ function renderSelectionSummary() {
   name.textContent = displayName;
   const meta = document.createElement("span");
   meta.className = "browse-selection-meta";
-  meta.textContent = selectedIsDir ? "Folder" : formatBytes(selectedSize);
+  const measuredSize = selectedIsDir ? folderSizes.get(selectedPath) : null;
+  meta.textContent = selectedIsDir ? (measuredSize ? `Folder · ${formatBytes(measuredSize.bytes)}` : "Folder") : formatBytes(selectedSize);
   label.title = selectedPath;
   label.replaceChildren(icon, name, meta);
 }
@@ -2986,7 +3293,7 @@ function renderEntries({ animate = true } = {}) {
 
     const sizeCell = document.createElement("td");
     sizeCell.className = "browse-col-size";
-    sizeCell.textContent = entry.isDir ? "—" : formatBytes(entry.size);
+    fillSizeCell(sizeCell, entry.isDir, entry.size, rowPath);
 
     const modCell = document.createElement("td");
     modCell.className = "browse-col-modified";
@@ -3854,6 +4161,7 @@ async function deleteSelectedFile() {
       try {
         await window.rcloneGui.deleteRemoteFile({ remotePath: item.path, isDir: item.isDir });
         dropCachedListings(item.path);
+        dropFolderSizes(item.path, { subtree: true });
         deleted.push(item);
         if (searchState) {
           removeSearchResult(item.path);
@@ -4039,6 +4347,8 @@ async function commitRename(state) {
   clearPendingRename(folder, entry.name);
   dropCachedListings(folder);
   dropCachedListings(oldPath);
+  dropFolderSizes(folder);
+  dropFolderSizes(oldPath, { subtree: true });
   for (const other of panes) {
     other.settleRename(folder, entry.name, newName, { select: other === pane });
     other.softRefresh(folder);
@@ -4334,6 +4644,7 @@ function showNewFolderDialog() {
         remotePath: currentPath(),
         folderName,
       });
+      dropFolderSizes(currentPath());
       notify({
         title: "Folder created",
         message: result.folderPath,
@@ -4402,7 +4713,7 @@ function showContextMenu(event) {
 
   contextPane = pane;
   const menuWidth = 220;
-  const menuHeight = 160;
+  const menuHeight = 260;
   let left = event.clientX;
   let top = event.clientY;
   if (left + menuWidth > window.innerWidth) {
@@ -4463,6 +4774,19 @@ function showContextMenu(event) {
   contextUi.deleteBtn.classList.toggle("hidden", !canDelete);
   contextUi.deleteBtn.disabled = !canDelete;
   contextMenuLabel(contextUi.deleteBtn, "Delete", selection.size, "item");
+
+  const measurable = canMeasureHere() && Boolean(window.rcloneGui?.scanRemoteSpace);
+  const folderCount = selectedFolderPaths().length;
+  const canCalc = measurable && (onBlankSpace || folderCount > 0);
+  contextUi.calcSizeBtn?.classList.toggle("hidden", !canCalc);
+  if (contextUi.calcSizeBtn) {
+    contextUi.calcSizeBtn.disabled = !canCalc;
+  }
+  const canSpace = measurable && (onBlankSpace || (selection.size === 1 && folderCount === 1));
+  contextUi.spaceBtn?.classList.toggle("hidden", !canSpace);
+  if (contextUi.spaceBtn) {
+    contextUi.spaceBtn.disabled = !canSpace;
+  }
 
   const canNewFolderHere = onBlankSpace && canCreateFolder();
   contextUi.newFolderBtn?.classList.toggle("hidden", !canNewFolderHere);
@@ -4644,6 +4968,9 @@ Object.assign(pane, {
   downloadSelectedFile,
   deleteSelectedFile,
   startRename,
+  calculateFolderSizes,
+  analyzeSpace,
+  repaintSizes,
   useActivePath,
   loadListing,
   chooseRemote,
@@ -4766,6 +5093,16 @@ function bindContextMenu() {
     if (contextPane?.canPickFolderTarget()) {
       openFolderPicker(contextPane, "copy");
     }
+  });
+
+  contextUi.calcSizeBtn?.addEventListener("click", () => {
+    closeContextMenu();
+    contextPane?.calculateFolderSizes();
+  });
+
+  contextUi.spaceBtn?.addEventListener("click", () => {
+    closeContextMenu();
+    contextPane?.analyzeSpace();
   });
 
   copyAcrossBtn?.addEventListener("click", () => {
@@ -4945,5 +5282,14 @@ window.RemoteBrowser = {
   hide,
   browseRemote,
   reload: (context) => activePane?.loadListing(context || "refresh"),
+  addFolderSizes,
+  openFolder: (remote, subPath) => {
+    if (activePane && browseRemotes.includes(remote)) {
+      activePane.openLocation(remote, subPath);
+    }
+  },
+  formatBytes,
+  formatRemotePath,
+  entryKind,
 };
 })();

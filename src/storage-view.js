@@ -15,6 +15,7 @@ const GAUGE_ARC = "M13.62 50.38 A26 26 0 1 1 50.38 50.38";
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 const ICONS = {
+  space: ["M21.21 15.89A10 10 0 1 1 8 2.83", "M22 12A10 10 0 0 0 12 2v10z"],
   browse: ["M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"],
   trash: ["M4 7h16", "M10 11v6", "M14 11v6", "M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12", "M9 7V4h6v3"],
   alert: ["M12 3l9.5 16.5h-19z", "M12 10v4", "M12 17.5v.01"],
@@ -520,6 +521,9 @@ function createCard(spec, index) {
     const browse = actionButton("Browse", "secondary storage-card-action", "browse");
     browse.addEventListener("click", () => options.onBrowse?.(spec.name));
     actions.appendChild(browse);
+    const space = actionButton("What's using space", "secondary storage-card-action", "space");
+    space.addEventListener("click", () => options.onAnalyze?.(spec.name));
+    actions.appendChild(space);
     card.appendChild(actions);
   }
 
