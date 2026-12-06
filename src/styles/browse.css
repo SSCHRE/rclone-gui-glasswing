@@ -2406,3 +2406,103 @@ body:has(#browse-view:not(.hidden)) .app > #transfer-stack {
   vertical-align: middle;
   cursor: pointer;
 }
+
+.browse-bookmark-btn.is-marked {
+  color: var(--accent-strong);
+}
+
+.browse-bookmark-btn.is-marked svg {
+  fill: currentColor;
+}
+
+.bookmarks-popup.context-menu-card {
+  position: fixed;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 320px;
+  max-width: calc(100vw - 20px);
+  max-height: min(60vh, 420px);
+  margin: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  transform-origin: top right;
+}
+
+.bookmarks-popup[hidden] {
+  display: none;
+}
+
+.bookmarks-popup:focus {
+  outline: none;
+}
+
+.bookmarks-empty {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--muted);
+  font-size: var(--fs-sm, 12px);
+  line-height: 1.45;
+}
+
+.bookmark-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.bookmark-open.context-menu-item {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+.bookmark-name,
+.bookmark-path {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bookmark-path {
+  color: var(--muted);
+  font-size: var(--fs-xs, 11px);
+}
+
+.bookmark-row.is-missing .bookmark-open {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bookmark-remove {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.bookmark-remove:hover,
+.bookmark-remove:focus-visible {
+  background: var(--danger-soft);
+  color: var(--danger);
+  opacity: 1;
+  outline: none;
+}

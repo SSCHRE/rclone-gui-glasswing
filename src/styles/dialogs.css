@@ -1323,3 +1323,448 @@ button.space-crumb:hover {
     display: none;
   }
 }
+
+.popup-card.popup-card-compare {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: calc(100vh - 2 * var(--space-6));
+}
+
+.popup-card-compare[data-phase="results"]:has(.compare-list:not(.hidden)) {
+  height: min(680px, calc(100vh - 2 * var(--space-6)));
+}
+
+.compare-head {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.compare-head-text {
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.compare-head .popup-title {
+  margin-bottom: 3px;
+}
+
+.compare-subtitle {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-x {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  min-width: 0;
+  padding: 0;
+}
+
+.compare-setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.compare-setup .field {
+  margin-bottom: 0;
+}
+
+.compare-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.compare-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.compare-side-label {
+  color: var(--faint);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.compare-side-path {
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compare-swap {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  min-width: 0;
+  padding: 0;
+  border-radius: var(--radius-pill);
+}
+
+.compare-swap svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.compare-oneway {
+  align-items: flex-start;
+  line-height: 1.4;
+}
+
+.compare-oneway input {
+  margin-top: 2px;
+}
+
+.compare-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.compare-running {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.compare-spinner {
+  display: inline-block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 2px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: browse-spin 0.7s linear infinite;
+}
+
+.compare-running-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.compare-running-title {
+  margin: 0 0 2px;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.compare-running-counts {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-elapsed {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-results {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.compare-chips {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.compare-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot, var(--faint));
+}
+
+[data-kind="same"] {
+  --dot: var(--success);
+}
+
+[data-kind="different"] {
+  --dot: var(--warning);
+}
+
+[data-kind="left"] {
+  --dot: var(--accent);
+}
+
+[data-kind="right"] {
+  --dot: var(--accent-2);
+}
+
+[data-kind="error"] {
+  --dot: var(--danger);
+}
+
+.compare-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.compare-chip:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.compare-chip[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--dot) 45%, var(--hairline-strong));
+  background: color-mix(in srgb, var(--dot) 14%, transparent);
+  color: var(--text-strong);
+}
+
+.compare-chip:not([aria-pressed="true"]) .compare-dot {
+  opacity: 0.45;
+}
+
+.compare-chip-count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.compare-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 120px;
+  padding: var(--space-1);
+  overflow-y: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.compare-list-empty {
+  margin: var(--space-6) 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.compare-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  min-height: 34px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+}
+
+.compare-row:hover {
+  background: var(--surface-hover);
+}
+
+.compare-row-path {
+  display: flex;
+  min-width: 0;
+  min-height: 30px;
+  align-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.compare-row-dir {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  text-overflow: ellipsis;
+}
+
+.compare-row-name {
+  flex: none;
+  max-width: 100%;
+}
+
+.compare-row-kind {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.compare-row-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.compare-row-show {
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.compare-row-show:hover {
+  background: var(--surface-hover);
+  color: var(--text-strong);
+}
+
+.compare-more {
+  flex: none;
+  align-self: center;
+}
+
+.compare-fix {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.compare-empty {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 220px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-6) 0;
+  text-align: center;
+}
+
+.compare-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: var(--space-2);
+  border-radius: 50%;
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.compare-empty[data-tone="error"] .compare-empty-icon {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.compare-empty-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.compare-empty-title {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.compare-empty-text {
+  max-width: 460px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.compare-actions {
+  flex: none;
+  margin-top: var(--space-4);
+}
+
+@media (max-width: 720px) {
+  .compare-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .compare-swap {
+    justify-self: center;
+    rotate: 90deg;
+  }
+
+  .compare-row {
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+  }
+
+  .compare-row-kind {
+    display: none;
+  }
+}
+
+.compare-panel {
+  cursor: pointer;
+}
+
+.compare-panel .transfer-progress {
+  grid-column: 2 / 4;
+}
+
+.compare-indeterminate .transfer-progress-bar {
+  width: 38%;
+  animation: compare-slide 1.5s var(--ease-in-out) infinite;
+}
+
+@keyframes compare-slide {
+  from {
+    translate: -100% 0;
+  }
+
+  to {
+    translate: 263% 0;
+  }
+}

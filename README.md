@@ -1,7 +1,32 @@
+<div align="center">
+
+<img src="docs/assets/icon.png" alt="Glasswing logo" width="120" />
+
 # Glasswing
 
-A desktop GUI for [rclone](https://rclone.org/). Run rclone jobs with a live progress dashboard, browse and preview, upload and download files and manage remotes, all in one place. Built with Electron; it wraps the `rclone` CLI you already have installed.
+[Website](https://sschre.github.io/rclone-gui-glasswing/) | [Download](https://github.com/SSCHRE/rclone-gui-glasswing/releases/latest) | [Features](#features) | [Screenshots](#screenshots) | [Changelog](https://github.com/SSCHRE/rclone-gui-glasswing/releases) | [Report a bug](https://github.com/SSCHRE/rclone-gui-glasswing/issues)
 
+**A good looking desktop app for [rclone](https://rclone.org/).**<br />
+Run jobs, browse your clouds, mount them as drives and move whole clouds around without touching the terminal.
+
+[![Latest release](https://img.shields.io/github/v/release/SSCHRE/rclone-gui-glasswing?label=release&color=4c8bf5)](https://github.com/SSCHRE/rclone-gui-glasswing/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/SSCHRE/rclone-gui-glasswing/total?color=2ea44f)](https://github.com/SSCHRE/rclone-gui-glasswing/releases)
+[![CI](https://github.com/SSCHRE/rclone-gui-glasswing/actions/workflows/ci.yml/badge.svg)](https://github.com/SSCHRE/rclone-gui-glasswing/actions/workflows/ci.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=SSCHRE_rclone-gui-glasswing&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=SSCHRE_rclone-gui-glasswing)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](#license)<br />
+![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white)
+![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black)
+
+<br />
+
+<img src="https://sschre.github.io/rclone-gui-glasswing/assets/screenshots/browse.jpg" alt="Glasswing browse view" width="860" />
+
+</div>
+
+<br />
+
+Glasswing wraps the `rclone` you already have installed. It doesn't store or collect any credentials, it just uses your normal rclone config.
 
 ## Download
 
@@ -39,6 +64,11 @@ Self update doesn't work on the Mac build for now, new versions have to be downl
 - **Download, new folder, rename and delete** directly on the remote
 - **Multi select**: ctrl/shift click or just drag a box around files like in Explorer
 - **Split screen**: two remotes side by side (`Ctrl+\`), copy or move stuff between them with the buttons, right click menu or drag and drop (hold Shift to move)
+- **Move to / Copy to**: right click, pick a folder, done. You can also drop files straight onto a folder to move them
+- **Open with default app**: right click > Open (or double click anything that can't be previewed) downloads the file and opens it in whatever app normally handles it. It asks first, so no accidents
+- **Folder sizes**: calculate how big folders are, runs in the background and remembers the results for a while
+- **Bookmarks**: star a folder (or Ctrl+D) to pin it, then jump back to it from the bookmarks menu
+- **Compare folders**: in split screen, check what's missing or different between both sides and copy over just what's needed
 - **Use as source / destination**: send the current path straight to the job form
 - **Listing cache**: recently visited folders open instantly
 - **Searching**: Search for files or folders in your rclone remote
@@ -60,8 +90,6 @@ Self update doesn't work on the Mac build for now, new versions have to be downl
 - **Bandwidth limit**: Set a bandwidth limit. Permanently or between specific hours.
 - **Themes**: the default glass theme, Bootstrap, Pico or Catppuccin (follows your system's light/dark mode)
 - **Custom title bar** on Windows, can be turned off under Appearance if you prefer the normal one
-
-Glasswing does **not** store or collect ANY credentials. It uses your existing rclone installation and config on the machine.
 
 ## Prerequisites
 
@@ -173,15 +201,40 @@ Never commit `rclone.conf` or copy it into this repository or any forked reposit
 - [x] Self updater
 - [x] Split screen browse
 - [x] macOS build (`.dmg` / `.app`)
+- [x] Folder sizes
+- [x] Open files with the default app
+- [x] Bookmarks
+- [x] Compare folders
+
 ## Screenshots
-![App Screenshot](https://sschre.github.io/rclone-gui-glasswing/assets/screenshots/jobs.jpg)
-![App Screenshot2](https://sschre.github.io/rclone-gui-glasswing/assets/screenshots/browse.jpg)
-![App Screenshot3](https://sschre.github.io/rclone-gui-glasswing/assets/screenshots/storage.jpg)
-![App Screenshot4](https://sschre.github.io/rclone-gui-glasswing/assets/screenshots/vault.jpg)
+
+<table>
+  <tr>
+    <td align="center"><img src="https://sschre.github.io/rclone-gui-glasswing/assets/screenshots/jobs.jpg" alt="Jobs" /><br /><sub><b>Jobs</b> with the live dashboard</sub></td>
+    <td align="center"><img src="https://sschre.github.io/rclone-gui-glasswing/assets/screenshots/browse.jpg" alt="Browse" /><br /><sub><b>Browse</b> any remote</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="https://sschre.github.io/rclone-gui-glasswing/assets/screenshots/storage.jpg" alt="Storage" /><br /><sub><b>Storage</b> overview for all your clouds</sub></td>
+    <td align="center"><img src="https://sschre.github.io/rclone-gui-glasswing/assets/screenshots/vault.jpg" alt="Vault" /><br /><sub><b>Vault</b> wizard for encrypted folders</sub></td>
+  </tr>
+</table>
+
+### Themes
+
+<table>
+  <tr>
+    <td align="center"><img src="https://sschre.github.io/rclone-gui-glasswing/assets/screenshots/jobs.jpg" alt="Glass theme" /><br /><sub>Glass (default)</sub></td>
+    <td align="center"><img src="https://sschre.github.io/rclone-gui-glasswing/assets/screenshots/jobs-catppuccin.jpg" alt="Catppuccin theme" /><br /><sub>Catppuccin</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="https://sschre.github.io/rclone-gui-glasswing/assets/screenshots/jobs-bootstrap.jpg" alt="Bootstrap theme" /><br /><sub>Bootstrap</sub></td>
+    <td align="center"><img src="https://sschre.github.io/rclone-gui-glasswing/assets/screenshots/jobs-pico.jpg" alt="Pico theme" /><br /><sub>Pico</sub></td>
+  </tr>
+</table>
 
 ## License
 
-MIT
+MIT, do whatever you want with it.
 
 ## Acknowledgements
 

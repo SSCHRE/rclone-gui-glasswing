@@ -61,6 +61,14 @@ contextBridge.exposeInMainWorld("rcloneGui", {
     ipcRenderer.on("space-scan-progress", listener);
     return () => ipcRenderer.removeListener("space-scan-progress", listener);
   },
+  startFolderCompare: (request) => ipcRenderer.invoke("start-folder-compare", request),
+  cancelFolderCompare: (compareId) => ipcRenderer.invoke("cancel-folder-compare", compareId),
+  onFolderCompareProgress: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on("folder-compare-progress", listener);
+    return () => ipcRenderer.removeListener("folder-compare-progress", listener);
+  },
+  copyCompareFiles: (payload) => ipcRenderer.invoke("copy-compare-files", payload),
   getConfigProviders: () => ipcRenderer.invoke("get-config-providers"),
   getRemoteRedacted: (name) => ipcRenderer.invoke("get-remote-redacted", name),
   deleteRemote: (name) => ipcRenderer.invoke("delete-remote", name),
