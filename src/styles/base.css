@@ -572,6 +572,10 @@ svg {
   background: linear-gradient(135deg, #f5c2e7 0%, #cba6f7 30%, #89b4fa 49%, #1e1e2e 51%);
 }
 
+.theme-swatch-classic {
+  background: linear-gradient(135deg, #8fd0ff 0%, #5cb0ff 35%, #73e0a3 49%, #080b10 51%);
+}
+
 
 
 

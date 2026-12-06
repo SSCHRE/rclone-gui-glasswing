@@ -149,6 +149,7 @@ function normalizeBwlimit(value) {
 
 const THEMES = {
   glass: { background: "#06070b", nativeTheme: "dark", titlebarSymbol: "#c9cfe6" },
+  classic: { background: "#080b10", nativeTheme: "dark", titlebarSymbol: "#eef3fa" },
   bootstrap: { background: "#ffffff", nativeTheme: "light", titlebarSymbol: "#212529" },
   pico: { background: "#13171f", nativeTheme: "dark", titlebarSymbol: "#c2c7d0" },
   catppuccin: {

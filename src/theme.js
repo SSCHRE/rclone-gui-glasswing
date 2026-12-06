@@ -4,6 +4,7 @@ const THEMES = {
   bootstrap: { label: "Bootstrap 5" },
   pico: { label: "Pico CSS" },
   catppuccin: { label: "Catppuccin" },
+  classic: { label: "Classic" },
 };
 const root = document.documentElement;
 
