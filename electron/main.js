@@ -15,6 +15,7 @@ const scheduler = require("./scheduler");
 const migrations = require("./migrations");
 const remoteSearch = require("./remote-search");
 const spaceScan = require("./space-scan");
+const folderCompare = require("./folder-compare");
 const { createAppUpdater } = require("./app-updater");
 const { createExplorerMenu, uploadPathsFromArgv } = require("./explorer-menu");
 const openCache = require("./open-cache");
@@ -1619,6 +1620,126 @@ ipcMain.handle("release-space-scan", async (_event, scanId) => {
     stopSpaceScan();
     activeSpaceScan = null;
   }
+});
+
+const activeFolderCompares = new Map();
+
+function stopFolderCompare(compareId = "") {
+  for (const [id, compare] of activeFolderCompares) {
+    if (!compareId || id === compareId) {
+      compare.child?.kill();
+    }
+  }
+}
+
+ipcMain.handle("start-folder-compare", async (_event, request) => {
+  const compareId = String(request?.compareId || "");
+  const left = await normalizeRemoteBrowsePath(request?.left);
+  const right = await normalizeRemoteBrowsePath(request?.right);
+  const compare = { compareId, child: null };
+  activeFolderCompares.set(compareId, compare);
+  try {
+    const summary = await folderCompare.runCompare(
+      { left, right, method: request?.method, oneWay: Boolean(request?.oneWay) },
+      {
+        onSpawn: (spawned) => {
+          compare.child = spawned;
+        },
+        onBatch: (batch) => send("folder-compare-progress", { compareId, ...batch }),
+      },
+    );
+    return { ok: true, left, right, ...summary };
+  } catch (error) {
+    return { ok: false, message: error.message };
+  } finally {
+    activeFolderCompares.delete(compareId);
+  }
+});
+
+ipcMain.handle("cancel-folder-compare", async (_event, compareId) => stopFolderCompare(compareId ? String(compareId) : ""));
+
+ipcMain.handle("copy-compare-files", async (_event, payload) => {
+  if (activeJob) {
+    throw new Error("Wait for the current job to finish before copying.");
+  }
+  if (activeRemoteTransfer || activeUpload || activeDownload) {
+    throw new Error("Another copy, move, upload or download is already running.");
+  }
+
+  const source = await normalizeRemoteBrowsePath(payload?.source);
+  const destination = await normalizeRemoteBrowsePath(payload?.destination);
+  const files = Array.isArray(payload?.files)
+    ? payload.files.filter((file) => typeof file === "string" && file.trim())
+    : [];
+  if (!files.length) {
+    throw new Error("Choose at least one file.");
+  }
+
+  const transfer = { child: null, cancelled: false };
+  activeRemoteTransfer = transfer;
+  const listPath = path.join(os.tmpdir(), `glasswing-compare-${process.pid}-${Date.now()}.txt`);
+  const errors = [];
+  let result;
+
+  try {
+    await fs.writeFile(listPath, `${files.join("\n")}\n`, "utf8");
+    send("remote-transfer-progress", { index: 0, bytes: 0, confirmed: 0, total: 0, current: "" });
+    result = await runRclone(
+      rcloneArgs("copy", [source, destination], [
+        "--files-from-raw",
+        listPath,
+        "--stats",
+        "1s",
+        "--stats-log-level",
+        "NOTICE",
+        "--retries",
+        "1",
+        "--use-json-log",
+        ...(payload?.overwrite ? ["--ignore-times"] : []),
+        ...bwlimitArgs(),
+      ]),
+      {
+        timeoutMs: 0,
+        onSpawn: (child) => {
+          transfer.child = child;
+          child.stderr.on("data", createJsonLogReader((entry) => {
+            if (entry.level === "error" && entry.msg) {
+              errors.push(String(entry.msg).trim());
+            }
+            const stats = entry.stats;
+            if (stats) {
+              const bytes = Number(stats.bytes) || 0;
+              send("remote-transfer-progress", {
+                index: 0,
+                bytes,
+                confirmed: bytes,
+                total: Number(stats.totalBytes) || 0,
+                current: stats.transferring?.[0]?.name || "",
+              });
+            }
+          }));
+        },
+      },
+    );
+  } finally {
+    activeRemoteTransfer = null;
+    await fs.rm(listPath, { force: true });
+  }
+
+  const name = `${files.length} file${files.length === 1 ? "" : "s"}`;
+  if (transfer.cancelled) {
+    return { completed: 0, failed: [], total: 1, cancelled: true, destination };
+  }
+  if (result.code !== 0) {
+    return {
+      completed: 0,
+      failed: [{ name, error: errors[errors.length - 1] || `Failed to copy ${name}.` }],
+      total: 1,
+      cancelled: false,
+      destination,
+    };
+  }
+  return { completed: 1, failed: [], total: 1, cancelled: false, destination, detail: `${name} copied` };
 });
 
 ipcMain.handle("get-config-providers", async () => listProviders());
@@ -5055,6 +5176,7 @@ app.on("before-quit", (event) => {
   stopRemoteSearch();
   stopSizeJobs();
   stopSpaceScan();
+  stopFolderCompare();
   stopPreviewServe();
   stopPreviewFetch();
   stopActiveUpload();

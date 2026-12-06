@@ -547,6 +547,10 @@
                   </svg>
                   <span class="browse-action-label">Move →</span>
                 </button>
+                <button id="browse-compare" type="button" class="secondary browse-action" aria-label="Compare folders" data-tip="Compare this folder with the other side" disabled>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3 4 7l4 4" /><path d="M4 7h16" /><path d="m16 21 4-4-4-4" /><path d="M20 17H4" /></svg>
+                  <span class="browse-action-label">Compare</span>
+                </button>
               </div>
               <div class="browse-action-group browse-action-group-selection">
                 <button id="browse-delete" type="button" class="danger browse-action" aria-label="Delete" data-tip="Delete" disabled>
@@ -1474,6 +1478,17 @@
           </span>
           <span class="context-menu-label">Move to other side</span>
         </button>
+        <button id="context-compare" type="button" class="context-menu-item hidden" data-action="compare" role="menuitem">
+          <span class="context-menu-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 3 4 7l4 4" />
+              <path d="M4 7h16" />
+              <path d="m16 21 4-4-4-4" />
+              <path d="M20 17H4" />
+            </svg>
+          </span>
+          <span class="context-menu-label">Compare with other side</span>
+        </button>
         <button id="context-move-to" type="button" class="context-menu-item hidden" data-action="move-to" role="menuitem">
           <span class="context-menu-icon" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
@@ -1565,6 +1580,87 @@
         </div>
       </div>
     </div>
+    <div id="compare-dialog" class="popup-root hidden" aria-hidden="true">
+      <div class="popup-backdrop" data-compare-close></div>
+      <div class="popup-card popup-card-compare" data-phase="setup" role="dialog" aria-modal="true" aria-labelledby="compare-title">
+        <div class="compare-head">
+          <span class="dialog-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg>
+          </span>
+          <div class="compare-head-text">
+            <p id="compare-title" class="popup-title">Compare folders</p>
+            <p id="compare-subtitle" class="popup-message compare-subtitle"></p>
+          </div>
+          <button id="compare-x" type="button" class="secondary run-detail-icon-btn compare-x" aria-label="Close" title="Close (Esc)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+          </button>
+        </div>
+
+        <div id="compare-setup" class="compare-setup">
+          <div class="compare-sides">
+            <div class="compare-side">
+              <span class="compare-side-label">Left</span>
+              <span id="compare-left" class="compare-side-path"></span>
+            </div>
+            <button id="compare-swap" type="button" class="secondary compare-swap" aria-label="Swap sides" title="Swap sides">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 4 7l4 4" /><path d="M4 7h16" /><path d="m16 21 4-4-4-4" /><path d="M20 17H4" /></svg>
+            </button>
+            <div class="compare-side">
+              <span class="compare-side-label">Right</span>
+              <span id="compare-right" class="compare-side-path"></span>
+            </div>
+          </div>
+          <div class="field">
+            <label id="compare-method-label" class="field-label" for="compare-method">Compare by</label>
+            <select id="compare-method" aria-labelledby="compare-method-label">
+              <option value="checksum">Checksum (falls back to size if the remotes share no hash)</option>
+              <option value="size">Size only</option>
+              <option value="download">Download and compare contents (slow)</option>
+            </select>
+          </div>
+          <label class="checkbox compare-oneway">
+            <input id="compare-oneway" type="checkbox" />
+            <span>Only check that everything on the left is also on the right</span>
+          </label>
+          <p id="compare-crypt-hint" class="compare-hint hidden"></p>
+        </div>
+
+        <div id="compare-running" class="compare-running hidden" aria-live="polite">
+          <span class="compare-spinner" aria-hidden="true"></span>
+          <div class="compare-running-text">
+            <p id="compare-running-title" class="compare-running-title">Comparing…</p>
+            <p id="compare-running-counts" class="compare-running-counts"></p>
+          </div>
+          <span id="compare-elapsed" class="compare-elapsed">0:00</span>
+        </div>
+
+        <div id="compare-results" class="compare-results hidden">
+          <div id="compare-chips" class="compare-chips" role="group" aria-label="Filter results"></div>
+          <p id="compare-note" class="compare-hint hidden"></p>
+          <div id="compare-empty" class="compare-empty hidden">
+            <span class="compare-empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 9.5 17 19 7.5" /></svg>
+            </span>
+            <p id="compare-empty-title" class="compare-empty-title">Both folders match</p>
+            <p id="compare-empty-text" class="compare-empty-text"></p>
+          </div>
+          <div id="compare-list" class="compare-list" role="list"></div>
+          <button id="compare-more" type="button" class="secondary compare-more hidden">Show more</button>
+          <div id="compare-fix" class="compare-fix hidden">
+            <button id="compare-copy-right" type="button" class="secondary hidden"></button>
+            <button id="compare-copy-left" type="button" class="secondary hidden"></button>
+            <button id="compare-copy-different" type="button" class="secondary hidden"></button>
+          </div>
+        </div>
+
+        <div class="popup-actions compare-actions">
+          <button id="compare-cancel" type="button" class="secondary hidden">Cancel</button>
+          <button id="compare-options" type="button" class="secondary hidden">Options</button>
+          <button id="compare-close" type="button" class="secondary">Close</button>
+          <button id="compare-start" type="button" class="primary">Start</button>
+        </div>
+      </div>
+    </div>
     <div id="upload-replace-dialog" class="popup-root hidden" aria-hidden="true">
       <div class="popup-backdrop" data-upload-replace-close></div>
       <div class="popup-card popup-card-form" role="dialog" aria-modal="true" aria-labelledby="upload-replace-title" aria-describedby="upload-replace-message">
@@ -1624,6 +1720,7 @@
     <script src="storage-usage.js"></script>
     <script src="remote-browser.js"></script>
     <script src="space-analyzer.js"></script>
+    <script src="folder-compare.js"></script>
     <script src="bandwidth-settings.js"></script>
     <script src="job-schedule.js"></script>
     <script src="run-history.js"></script>

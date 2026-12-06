@@ -16,6 +16,7 @@ const browseUi = {
   transferGroup: document.getElementById("browse-transfer-group"),
   copyAcrossBtn: document.getElementById("browse-copy-across"),
   moveAcrossBtn: document.getElementById("browse-move-across"),
+  compareBtn: document.getElementById("browse-compare"),
   replaceDialog: document.getElementById("upload-replace-dialog"),
   replaceTitle: document.getElementById("upload-replace-title"),
   replaceMessage: document.getElementById("upload-replace-message"),
@@ -65,6 +66,7 @@ const contextUi = {
   uploadBtn: document.getElementById("context-upload"),
   copyAcrossBtn: document.getElementById("context-copy-across"),
   moveAcrossBtn: document.getElementById("context-move-across"),
+  compareBtn: document.getElementById("context-compare"),
   renameBtn: document.getElementById("context-rename"),
   moveToBtn: document.getElementById("context-move-to"),
   copyToBtn: document.getElementById("context-copy-to"),
@@ -1713,6 +1715,108 @@ const movePanel = new TransferPanel(transferStack, {
   onBatchFinished: onTransferFinished,
 });
 
+function refreshCompareDestinations(batch) {
+  const folders = new Set([batch.destination]);
+  for (const file of batch.files.slice(0, 500)) {
+    const slash = file.lastIndexOf("/");
+    if (slash > 0) {
+      folders.add(`${batch.destination}${batch.destination.endsWith(":") ? "" : "/"}${file.slice(0, slash)}`);
+    }
+  }
+  refreshAfterChange([...folders, parentRemotePath(batch.destination)]);
+  refreshAllMeters();
+}
+
+const compareCopyPanel = new TransferPanel(transferStack, {
+  labels: { active: "Copying", noun: "Copy", past: "copied", direction: "across" },
+  formatBytes,
+  subscribe: (onProgress) => window.rcloneGui.onRemoteTransferProgress?.(onProgress),
+  runBatch: async (batch) => {
+    const result = await window.rcloneGui.copyCompareFiles({
+      source: batch.source,
+      destination: batch.destination,
+      files: batch.files,
+      overwrite: batch.overwrite,
+    });
+    batch.done?.(result);
+    return result;
+  },
+  cancel: () => window.rcloneGui?.cancelRemoteTransfer?.(),
+  onBatchFinished: refreshCompareDestinations,
+});
+
+function canCompareSides() {
+  return splitOn && panes.length === 2 && panes.every((candidate) => candidate.getRemote?.() && !candidate.isSearching?.());
+}
+
+function copyCompareFiles({ source, destination, files, overwrite, label, done }) {
+  if (copyPanel.running || movePanel.running || uploadPanel.running || downloadPanel.running || compareCopyPanel.running) {
+    notify({ title: "Hang on", message: "Another transfer is still running. Try again once it's done.", type: "error" });
+    return;
+  }
+  compareCopyPanel.enqueue({
+    source,
+    destination,
+    files,
+    overwrite,
+    done,
+    sources: [],
+    items: [{ path: source, name: label, isDir: true, size: 0 }],
+  });
+}
+
+function revealCompareResult({ ref, path }) {
+  const target = splitRemotePath(path);
+  if (!ref || !target) {
+    return;
+  }
+  const pane = splitOn || ref === panes[0] ? ref : panes[0];
+  setActivePane(pane);
+  void pane.revealPath(target.remote, target.path);
+}
+
+function openCompare(leftPane, leftPath, rightPane, rightPath) {
+  if (!leftPath || !rightPath) {
+    return;
+  }
+  window.FolderCompare?.open({
+    left: leftPath,
+    right: rightPath,
+    leftRef: leftPane,
+    rightRef: rightPane,
+    isCrypt: (remotePath) => vaultBacking.has(remoteNameOf(remotePath)),
+    onShow: revealCompareResult,
+    onCopy: window.rcloneGui?.copyCompareFiles ? copyCompareFiles : null,
+    confirm: confirmAction,
+    notify,
+  });
+}
+
+function compareTargetOf(targetPane) {
+  const selected = targetPane.selectedItems();
+  const onlyFolder = selected.length === 1 && selected[0].isDir ? selected[0] : null;
+  return onlyFolder ? onlyFolder.path : targetPane.currentPath();
+}
+
+function compareCurrentFolders() {
+  if (canCompareSides()) {
+    openCompare(panes[0], compareTargetOf(panes[0]), panes[1], compareTargetOf(panes[1]));
+  }
+}
+
+function compareFolderWithOtherSide(pane, folderPath) {
+  const other = otherPaneOf(pane);
+  if (!canCompareSides() || !other || !folderPath) {
+    return;
+  }
+  const otherPath = compareTargetOf(other);
+  if (pane === panes[0]) {
+    openCompare(pane, folderPath, other, otherPath);
+  } else {
+    openCompare(other, otherPath, pane, folderPath);
+  }
+}
+
 function refreshAllMeters() {
   for (const pane of panes) {
     pane.refreshMeter();
@@ -2841,6 +2945,7 @@ function updateAcrossButtons() {
   remoteBrowser.transferGroup.classList.toggle("hidden", !splitOn);
   remoteBrowser.copyAcrossBtn.disabled = !ready;
   remoteBrowser.moveAcrossBtn.disabled = !ready;
+  remoteBrowser.compareBtn.disabled = !canCompareSides();
   remoteBrowser.copyAcrossBtn.querySelector(".browse-action-label").textContent = first ? "Copy →" : "← Copy";
   remoteBrowser.moveAcrossBtn.querySelector(".browse-action-label").textContent = first ? "Move →" : "← Move";
 }
@@ -4807,6 +4912,25 @@ function createGoToFolderButton(entry) {
   return button;
 }
 
+async function revealPath(remote, fileSubPath) {
+  if (remote !== currentRemote) {
+    remoteBrowser.remotePicker.value = remote;
+    currentRemote = remote;
+    currentSubPath = "";
+    resetBrowseHistory(remote, "");
+  }
+  await navigateTo(parentSubPath(fileSubPath));
+  const itemPath = formatRemotePath(currentRemote, fileSubPath);
+  const target = entries.find((candidate) => formatRemotePath(currentRemote, joinSubPath(currentSubPath, candidate.name)) === itemPath);
+  if (!target) {
+    return;
+  }
+  selectEntry(target);
+  const row = [...remoteBrowser.entriesBody.querySelectorAll("tr")].find((candidate) => candidate.dataset.path === itemPath);
+  row?.scrollIntoView({ block: "center" });
+  row?.focus({ preventScroll: true });
+}
+
 async function goToContainingFolder(entry) {
   const itemSubPath = joinSubPath(currentSubPath, entry.name);
   await navigateTo(parentSubPath(itemSubPath));
@@ -5057,6 +5181,13 @@ function showContextMenu(event) {
     }
   }
 
+  const compareFolder = selectedFolderTarget();
+  const canCompare = Boolean(compareFolder) && canCompareSides();
+  contextUi.compareBtn?.classList.toggle("hidden", !canCompare);
+  if (contextUi.compareBtn) {
+    contextUi.compareBtn.disabled = !canCompare;
+  }
+
   const canPick = canPickFolderTarget();
   for (const button of [contextUi.moveToBtn, contextUi.copyToBtn]) {
     button?.classList.toggle("hidden", !canPick);
@@ -5272,6 +5403,7 @@ Object.assign(pane, {
   canPickUpload,
   canCreateFolder,
   canTransferAcross,
+  revealPath,
   canPickFolderTarget,
   uploadToCurrentFolder,
   pickAndUpload,
@@ -5439,6 +5571,14 @@ function bindContextMenu() {
     closeContextMenu();
     void transferItems(contextPane, otherPaneOf(contextPane), "move");
   });
+
+  contextUi.compareBtn?.addEventListener("click", () => {
+    closeContextMenu();
+    const folder = contextPane?.selectedFolderTarget();
+    if (folder) {
+      compareFolderWithOtherSide(contextPane, formatRemotePath(folder.remote, folder.path));
+    }
+  });
 }
 
 function bindGlobalEvents() {
@@ -5456,6 +5596,7 @@ function bindGlobalEvents() {
   ui.useDestBtn.addEventListener("click", () => activePane.useActivePath("destination"));
   ui.copyAcrossBtn.addEventListener("click", () => void transferItems(activePane, otherPaneOf(activePane), "copy"));
   ui.moveAcrossBtn.addEventListener("click", () => void transferItems(activePane, otherPaneOf(activePane), "move"));
+  ui.compareBtn?.addEventListener("click", compareCurrentFolders);
 
   bindPendingUpload();
   bindDivider();

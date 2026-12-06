@@ -68,6 +68,7 @@ Self update doesn't work on the Mac build for now, new versions have to be downl
 - **Open with default app**: right click > Open (or double click anything that can't be previewed) downloads the file and opens it in whatever app normally handles it. It asks first, so no accidents
 - **Folder sizes**: calculate how big folders are, runs in the background and remembers the results for a while
 - **Bookmarks**: star a folder (or Ctrl+D) to pin it, then jump back to it from the bookmarks menu
+- **Compare folders**: in split screen, check what's missing or different between both sides and copy over just what's needed
 - **Use as source / destination**: send the current path straight to the job form
 - **Listing cache**: recently visited folders open instantly
 - **Searching**: Search for files or folders in your rclone remote
@@ -203,6 +204,7 @@ Never commit `rclone.conf` or copy it into this repository or any forked reposit
 - [x] Folder sizes
 - [x] Open files with the default app
 - [x] Bookmarks
+- [x] Compare folders
 
 ## Screenshots
 
