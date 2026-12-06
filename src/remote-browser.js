@@ -28,6 +28,8 @@ const PANE_REFS = {
   upBtn: "up",
   refreshBtn: "refresh",
   splitBtn: "split",
+  bookmarkBtn: "bookmark",
+  bookmarksMenuBtn: "bookmarks-menu",
   breadcrumbs: "breadcrumbs",
   storageSlot: "storage",
   searchInput: "search",
@@ -68,6 +70,7 @@ const contextUi = {
   copyToBtn: document.getElementById("context-copy-to"),
   calcSizeBtn: document.getElementById("context-calc-size"),
   spaceBtn: document.getElementById("context-space"),
+  bookmarkBtn: document.getElementById("context-bookmark"),
 };
 
 const pickerUi = {
@@ -133,6 +136,254 @@ const FOLDER_SIZE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const FOLDER_SIZES_SAVE_DELAY_MS = 800;
 const SIZE_TIP_KEY = "glasswing.folderSizeTipHidden";
 const SIZE_TIP_DURATION_MS = 10000;
+const BOOKMARKS_KEY = "glasswing.bookmarks.v1";
+const BOOKMARK_TOAST_MS = 2200;
+let bookmarks = [];
+let bookmarksPopup = null;
+let bookmarksPopupPane = null;
+let contextBookmarkTarget = null;
+let bookmarksOpenSize = { width: 0, height: 0 };
+
+function loadBookmarks() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || "[]");
+    const seen = new Set();
+    bookmarks = [];
+    for (const item of Array.isArray(saved) ? saved : []) {
+      if (typeof item?.remote !== "string" || !item.remote || typeof item.path !== "string") {
+        continue;
+      }
+      const key = `${item.remote}:${item.path}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        bookmarks.push({ remote: item.remote, path: item.path, addedAt: Number.isFinite(item.addedAt) ? item.addedAt : 0 });
+      }
+    }
+  } catch {
+    bookmarks = [];
+  }
+}
+
+function saveBookmarks() {
+  try {
+    localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarks));
+  } catch {}
+}
+
+function bookmarkIndex(remote, path) {
+  return bookmarks.findIndex((item) => item.remote === remote && item.path === path);
+}
+
+function isBookmarked(remote, path) {
+  return bookmarkIndex(remote, path) !== -1;
+}
+
+function bookmarkLabel(bookmark) {
+  return formatRemotePath(bookmark.remote, bookmark.path);
+}
+
+function bookmarkName(bookmark) {
+  return bookmark.path.split("/").filter(Boolean).pop() || bookmark.remote;
+}
+
+function splitRemotePath(fullPath) {
+  const colon = fullPath.indexOf(":");
+  if (colon === -1) {
+    return null;
+  }
+  return { remote: fullPath.slice(0, colon), path: trimSlashes(fullPath.slice(colon + 1)) };
+}
+
+function toggleBookmark(target) {
+  if (!target?.remote) {
+    return;
+  }
+  const index = bookmarkIndex(target.remote, target.path);
+  const label = formatRemotePath(target.remote, target.path);
+  if (index === -1) {
+    bookmarks.unshift({ remote: target.remote, path: target.path, addedAt: Date.now() });
+    notify({ title: "Bookmarked", message: label, type: "success", duration: BOOKMARK_TOAST_MS });
+  } else {
+    bookmarks.splice(index, 1);
+    notify({ title: "Bookmark removed", message: label, type: "success", duration: BOOKMARK_TOAST_MS });
+  }
+  saveBookmarks();
+  refreshBookmarkViews();
+}
+
+function removeBookmarkAt(index) {
+  if (index < 0 || index >= bookmarks.length) {
+    return;
+  }
+  const [removed] = bookmarks.splice(index, 1);
+  notify({ title: "Bookmark removed", message: bookmarkLabel(removed), type: "success", duration: BOOKMARK_TOAST_MS });
+  saveBookmarks();
+  refreshBookmarkViews();
+}
+
+function refreshBookmarkViews() {
+  for (const pane of panes) {
+    pane.updateBookmarkState();
+  }
+  if (bookmarksPopup && !bookmarksPopup.hidden) {
+    renderBookmarksPopup();
+  }
+}
+
+function bookmarkRows() {
+  return [...bookmarksPopup.querySelectorAll(".bookmark-open")];
+}
+
+function closeBookmarksPopup({ restoreFocus = false } = {}) {
+  if (!bookmarksPopup || bookmarksPopup.hidden) {
+    return;
+  }
+  const pane = bookmarksPopupPane;
+  bookmarksPopup.hidden = true;
+  bookmarksPopupPane = null;
+  pane?.setBookmarksMenuOpen(false);
+  if (restoreFocus) {
+    pane?.focusBookmarksButton();
+  }
+}
+
+function renderBookmarksPopup(focusIndex = -1) {
+  bookmarksPopup.replaceChildren();
+  if (!bookmarks.length) {
+    const empty = document.createElement("p");
+    empty.className = "bookmarks-empty";
+    empty.textContent = "No bookmarks yet. Press Ctrl+D or the star to add the current folder.";
+    bookmarksPopup.append(empty);
+    return;
+  }
+  bookmarks.forEach((bookmark) => {
+    const missing = !browseRemotes.includes(bookmark.remote);
+    const row = document.createElement("div");
+    row.className = "bookmark-row";
+    row.classList.toggle("is-missing", missing);
+
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "context-menu-item bookmark-open";
+    open.setAttribute("role", "menuitem");
+    if (missing) {
+      open.setAttribute("aria-disabled", "true");
+      open.title = "Remote not found";
+    }
+    const name = document.createElement("span");
+    name.className = "bookmark-name";
+    name.textContent = bookmarkName(bookmark);
+    const full = document.createElement("span");
+    full.className = "bookmark-path";
+    full.textContent = bookmarkLabel(bookmark);
+    open.append(name, full);
+    open.addEventListener("click", () => {
+      if (missing || !bookmarksPopupPane) {
+        return;
+      }
+      const pane = bookmarksPopupPane;
+      closeBookmarksPopup();
+      setActivePane(pane);
+      pane.openBookmark(bookmark.remote, bookmark.path);
+    });
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "bookmark-remove";
+    remove.setAttribute("aria-label", `Remove bookmark ${bookmarkLabel(bookmark)}`);
+    remove.title = "Remove bookmark";
+    remove.innerHTML =
+      '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>';
+    remove.addEventListener("click", () => {
+      const index = bookmarkIndex(bookmark.remote, bookmark.path);
+      removeBookmarkAt(index);
+      const rows = bookmarkRows();
+      rows[Math.min(index, rows.length - 1)]?.focus();
+    });
+
+    row.append(open, remove);
+    bookmarksPopup.append(row);
+  });
+  if (focusIndex >= 0) {
+    bookmarkRows()[focusIndex]?.focus();
+  }
+}
+
+function ensureBookmarksPopup() {
+  if (bookmarksPopup) {
+    return;
+  }
+  bookmarksPopup = document.createElement("div");
+  bookmarksPopup.className = "context-menu-card bookmarks-popup";
+  bookmarksPopup.setAttribute("role", "menu");
+  bookmarksPopup.setAttribute("aria-label", "Bookmarks");
+  bookmarksPopup.hidden = true;
+  document.body.append(bookmarksPopup);
+
+  bookmarksPopup.addEventListener("keydown", (event) => {
+    const rows = bookmarkRows();
+    const at = rows.indexOf(document.activeElement);
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeBookmarksPopup({ restoreFocus: true });
+    } else if (event.key === "ArrowDown" && rows.length) {
+      event.preventDefault();
+      rows[(at + 1) % rows.length].focus();
+    } else if (event.key === "ArrowUp" && rows.length) {
+      event.preventDefault();
+      rows[(at - 1 + rows.length) % rows.length].focus();
+    } else if (event.key === "Delete" && at !== -1) {
+      event.preventDefault();
+      removeBookmarkAt(at);
+      const left = bookmarkRows();
+      left[Math.min(at, left.length - 1)]?.focus();
+    }
+  });
+
+  document.addEventListener("mousedown", (event) => {
+    if (bookmarksPopup.hidden || bookmarksPopup.contains(event.target) || event.target.closest(".browse-tool-btn[data-ref='bookmarks-menu']")) {
+      return;
+    }
+    closeBookmarksPopup();
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !bookmarksPopup.hidden) {
+      closeBookmarksPopup({ restoreFocus: true });
+    }
+  });
+  window.addEventListener("resize", () => {
+    if (window.innerWidth !== bookmarksOpenSize.width || window.innerHeight !== bookmarksOpenSize.height) {
+      closeBookmarksPopup();
+    }
+  });
+}
+
+function toggleBookmarksPopup(pane, anchor) {
+  ensureBookmarksPopup();
+  if (!bookmarksPopup.hidden && bookmarksPopupPane === pane) {
+    closeBookmarksPopup();
+    return;
+  }
+  closeBookmarksPopup();
+  bookmarksPopupPane = pane;
+  bookmarksOpenSize = { width: window.innerWidth, height: window.innerHeight };
+  bookmarksPopup.hidden = false;
+  pane.setBookmarksMenuOpen(true);
+  renderBookmarksPopup(0);
+  const box = anchor.getBoundingClientRect();
+  const width = bookmarksPopup.offsetWidth;
+  const height = bookmarksPopup.offsetHeight;
+  const left = Math.max(10, Math.min(box.right - width, window.innerWidth - width - 10));
+  const top = Math.max(10, Math.min(box.bottom + 6, window.innerHeight - height - 10));
+  bookmarksPopup.style.left = `${left}px`;
+  bookmarksPopup.style.top = `${top}px`;
+  if (!bookmarks.length) {
+    bookmarksPopup.setAttribute("tabindex", "-1");
+    bookmarksPopup.focus();
+  }
+}
+
 let sizeRunning = 0;
 let folderSizesSaveTimer = 0;
 
@@ -179,6 +430,7 @@ function sizeAgeLabel(at) {
 }
 
 loadFolderSizes();
+loadBookmarks();
 
 function pluralFiles(count) {
   return `${count.toLocaleString()} file${count === 1 ? "" : "s"}`;
@@ -2219,6 +2471,7 @@ function setRemotes(names) {
   }
   restoreSplitLocations();
   restoreLastUploadTarget();
+  refreshBookmarkViews();
   void refreshVaults();
 }
 
@@ -2662,7 +2915,55 @@ function analyzeSpace() {
   }
 }
 
+function bookmarkTarget() {
+  return currentRemote ? { remote: currentRemote, path: currentSubPath } : null;
+}
+
+function selectedFolderTarget() {
+  const folders = selectedFolderPaths();
+  return selection.size === 1 && folders.length === 1 ? splitRemotePath(folders[0]) : null;
+}
+
+function canBookmarkHere() {
+  return Boolean(currentRemote) && !searchState;
+}
+
+function updateBookmarkState() {
+  const marked = canBookmarkHere() && isBookmarked(currentRemote, currentSubPath);
+  const label = marked ? "Remove bookmark" : "Bookmark this folder";
+  const button = remoteBrowser.bookmarkBtn;
+  button.disabled = !canBookmarkHere();
+  button.classList.toggle("is-marked", marked);
+  button.setAttribute("aria-pressed", String(marked));
+  button.setAttribute("aria-label", label);
+  button.dataset.tip = `${label} (Ctrl+D)`;
+}
+
+function toggleBookmarkHere() {
+  if (canBookmarkHere()) {
+    toggleBookmark(bookmarkTarget());
+  }
+}
+
+function openBookmark(remote, path) {
+  if (remote === currentRemote) {
+    void navigateTo(path);
+  } else {
+    openLocation(remote, path);
+  }
+}
+
+function setBookmarksMenuOpen(open) {
+  remoteBrowser.bookmarksMenuBtn.setAttribute("aria-expanded", String(open));
+  remoteBrowser.bookmarksMenuBtn.classList.toggle("is-on", open);
+}
+
+function focusBookmarksButton() {
+  remoteBrowser.bookmarksMenuBtn.focus();
+}
+
 function updateActionState() {
+  updateBookmarkState();
   remoteBrowser.upBtn.disabled = !currentRemote || !currentSubPath || loading;
   remoteBrowser.refreshBtn.disabled = !currentRemote || loading;
   remoteBrowser.remotePicker.disabled = loading;
@@ -4788,6 +5089,13 @@ function showContextMenu(event) {
     contextUi.spaceBtn.disabled = !canSpace;
   }
 
+  contextBookmarkTarget = row ? selectedFolderTarget() : null;
+  contextUi.bookmarkBtn?.classList.toggle("hidden", !contextBookmarkTarget);
+  if (contextUi.bookmarkBtn && contextBookmarkTarget) {
+    const marked = isBookmarked(contextBookmarkTarget.remote, contextBookmarkTarget.path);
+    contextUi.bookmarkBtn.querySelector(".context-menu-label").textContent = marked ? "Remove bookmark" : "Add bookmark";
+  }
+
   const canNewFolderHere = onBlankSpace && canCreateFolder();
   contextUi.newFolderBtn?.classList.toggle("hidden", !canNewFolderHere);
   if (contextUi.newFolderBtn) {
@@ -4854,6 +5162,12 @@ function bindPaneEvents() {
   });
 
   remoteBrowser.splitBtn.addEventListener("click", () => setSplit(!splitOn));
+
+  remoteBrowser.bookmarkBtn.addEventListener("click", toggleBookmarkHere);
+
+  remoteBrowser.bookmarksMenuBtn.addEventListener("click", () => {
+    toggleBookmarksPopup(pane, remoteBrowser.bookmarksMenuBtn);
+  });
 
   bindSearch();
 
@@ -4975,7 +5289,13 @@ Object.assign(pane, {
   loadListing,
   chooseRemote,
   openLocation,
+  openBookmark,
   restoreLocation,
+  updateBookmarkState,
+  toggleBookmarkHere,
+  selectedFolderTarget,
+  setBookmarksMenuOpen,
+  focusBookmarksButton,
   fillRemotePicker,
   labelRemoteOptions,
   renderBreadcrumbs,
@@ -5095,6 +5415,11 @@ function bindContextMenu() {
     }
   });
 
+  contextUi.bookmarkBtn?.addEventListener("click", () => {
+    closeContextMenu();
+    toggleBookmark(contextBookmarkTarget);
+  });
+
   contextUi.calcSizeBtn?.addEventListener("click", () => {
     closeContextMenu();
     contextPane?.calculateFolderSizes();
@@ -5177,6 +5502,9 @@ function bindGlobalEvents() {
     if (modifier && event.code === "Backslash") {
       event.preventDefault();
       setSplit(!splitOn);
+    } else if (modifier && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "d") {
+      event.preventDefault();
+      activePane.toggleBookmarkHere();
     } else if (modifier && event.key === "Tab" && splitOn) {
       event.preventDefault();
       switchPane();
