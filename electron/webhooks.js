@@ -1,5 +1,8 @@
 const MAX_URL_LENGTH = 2000;
 const MAX_CHAT_MESSAGE_LENGTH = 500;
+const MAX_EMBED_FIELD_LENGTH = 1000;
+const DISCORD_SUCCESS_COLOR = 0x2ecc71;
+const DISCORD_FAILURE_COLOR = 0xe74c3c;
 const SEND_TIMEOUT_MS = 10000;
 const FORMATS = ["json", "discord", "slack"];
 const EVENTS = ["job.succeeded", "job.failed"];
@@ -73,6 +76,52 @@ function truncate(text, limit) {
   return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
 }
 
+function codeValue(text) {
+  return `\`${truncate(String(text).replaceAll("`", "'"), MAX_EMBED_FIELD_LENGTH)}\``;
+}
+
+function statsFields(stats) {
+  if (!stats) {
+    return [];
+  }
+  const fields = [];
+  if (stats.transferred) {
+    fields.push({ name: "Transferred", value: stats.total ? `${stats.transferred} / ${stats.total}` : stats.transferred, inline: true });
+  }
+  if (stats.speed) {
+    fields.push({ name: "Speed", value: stats.speed, inline: true });
+  }
+  if (Number.isFinite(stats.files)) {
+    fields.push({ name: "Files", value: String(stats.files), inline: true });
+  }
+  if (stats.errors) {
+    fields.push({ name: "Errors", value: String(stats.errors), inline: true });
+  }
+  return fields;
+}
+
+function buildDiscordPayload({ details, succeeded, label, finishedAt, durationSeconds }) {
+  const embed = {
+    title: succeeded ? `✅ ${label} finished` : `❌ ${label} failed`,
+    color: succeeded ? DISCORD_SUCCESS_COLOR : DISCORD_FAILURE_COLOR,
+    fields: [
+      { name: "Operation", value: details.operation, inline: true },
+      { name: "Duration", value: formatDuration(durationSeconds), inline: true },
+      { name: "Trigger", value: details.scheduled ? "Scheduled" : "Manual", inline: true },
+      { name: "Source", value: codeValue(details.source) },
+      { name: "Destination", value: codeValue(details.destination) },
+      ...statsFields(details.stats),
+    ],
+    footer: { text: "Glasswing" },
+    timestamp: finishedAt.toISOString(),
+  };
+  if (!succeeded && details.message) {
+    const message = truncate(details.message.replaceAll("```", "'''"), MAX_CHAT_MESSAGE_LENGTH);
+    embed.description = `\`\`\`\n${message}\n\`\`\``;
+  }
+  return { username: "Glasswing", embeds: [embed] };
+}
+
 function buildPayload(event, details, format) {
   const startedAt = new Date(details.startedAt);
   const finishedAt = new Date(details.finishedAt);
@@ -86,7 +135,9 @@ function buildPayload(event, details, format) {
     const line = succeeded
       ? `✅ ${label} finished: ${route} (${formatDuration(durationSeconds)})`
       : `❌ ${label} failed: ${truncate(details.message || route, MAX_CHAT_MESSAGE_LENGTH)}`;
-    return format === "discord" ? { content: line } : { text: line };
+    return format === "discord"
+      ? buildDiscordPayload({ details, succeeded, label, finishedAt, durationSeconds })
+      : { text: line };
   }
 
   const payload = {
