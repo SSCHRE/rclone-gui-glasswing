@@ -415,6 +415,54 @@
   color: var(--danger);
 }
 
+.popup-card.popup-card-webhooks {
+  width: min(500px, 100%);
+}
+
+#webhooks-dialog .webhooks-section,
+#webhooks-dialog .webhooks-format {
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+#webhooks-dialog .webhooks-format #webhooks-format {
+  --seg-n: 3;
+}
+
+#webhooks-dialog .webhooks-target {
+  display: flex;
+  gap: var(--space-2);
+  animation: dialogReveal var(--dur-3) var(--ease-emph);
+}
+
+#webhooks-dialog .webhooks-target input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#webhooks-dialog .webhooks-result {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  animation: none;
+}
+
+#webhooks-dialog .webhooks-result:empty {
+  display: none;
+}
+
+#webhooks-dialog .webhooks-result[data-state="ok"] {
+  color: var(--success);
+}
+
+#webhooks-dialog .webhooks-result[data-state="error"] {
+  color: var(--danger);
+}
+
 .popup-card.popup-card-command {
   width: min(660px, 100%);
 }

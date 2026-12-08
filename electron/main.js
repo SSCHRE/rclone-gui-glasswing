@@ -12,6 +12,7 @@ const serves = require("./serves");
 const { createStorageHistory } = require("./storage-history");
 const { createRunHistory, createRunTracker } = require("./run-history");
 const scheduler = require("./scheduler");
+const webhooks = require("./webhooks");
 const migrations = require("./migrations");
 const remoteSearch = require("./remote-search");
 const spaceScan = require("./space-scan");
@@ -1955,6 +1956,22 @@ function sendMountsChanged(event = null) {
 ipcMain.handle("get-mount-status", async () => mounts.refreshStatus());
 
 ipcMain.handle("get-bwlimit", async () => getBwlimit());
+
+function getWebhooks() {
+  return webhooks.normalizeWebhooks(getAppSettings().webhooks);
+}
+
+ipcMain.handle("get-webhooks", async () => getWebhooks());
+
+ipcMain.handle("set-webhooks", async (_event, value) => {
+  const config = webhooks.validateWebhooks(value);
+  await saveAppSettings({ webhooks: config });
+  return config;
+});
+
+ipcMain.handle("test-webhook", async (_event, { event, url, format } = {}) =>
+  webhooks.sendTest({ format }, event, url),
+);
 
 ipcMain.handle("set-theme", async (event, theme) => {
   if (!Object.hasOwn(THEMES, theme)) {
@@ -4394,6 +4411,23 @@ async function runQueuedSchedule() {
   }
 }
 
+async function sendJobWebhook(jobState, { success, message }) {
+  const savedJob = jobState.historyId
+    ? (await readJobHistory().catch(() => [])).find((entry) => entry.id === jobState.historyId)
+    : null;
+  await webhooks.notifyJob(getWebhooks(), success ? "job.succeeded" : "job.failed", {
+    name: savedJob?.name || jobState.scheduled?.name || null,
+    operation: jobState.job.operation,
+    source: jobState.job.source,
+    destination: jobState.job.destination,
+    scheduled: Boolean(jobState.scheduled),
+    startedAt: jobState.startedAt,
+    finishedAt: Date.now(),
+    message: message || (success ? "Job completed successfully." : ""),
+    stats: jobState.tracker.finish(),
+  });
+}
+
 function onJobSettled(jobState, { success, cancelled, message }) {
   if (jobState.settled) {
     return;
@@ -4401,6 +4435,9 @@ function onJobSettled(jobState, { success, cancelled, message }) {
   jobState.settled = true;
   void recordJobRun(jobState, { success, cancelled, message });
   void handleMigrationRunFinished(jobState, { success, cancelled, message });
+  if (!cancelled) {
+    void sendJobWebhook(jobState, { success, message });
+  }
 
   if (jobState.scheduled && !cancelled) {
     const { name } = jobState.scheduled;
